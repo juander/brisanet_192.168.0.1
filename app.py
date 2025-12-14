@@ -19,28 +19,24 @@ GEOJSON_URL = "https://raw.githubusercontent.com/codeforamerica/click_that_hood/
 @st.cache_data
 def load_data():
     # Carregar dados principais da Anatel
-    df_ibc = pd.read_csv('br_anatel_indice_brasileiro_conectividade_municipio.csv.gz', compression='gzip')
+    df_ibc = pd.read_csv('br_anatel_indice_brasileiro_conectividade_municipio.csv')
     
     # Carregar dados de municípios
-    df_mun = pd.read_csv('br_bd_diretorios_brasil_municipio.csv.gz', compression='gzip')
+    df_mun = pd.read_csv('br_bd_diretorios_brasil_municipio.csv')
     
-    # Dados de PIB (Inserção Manual conforme fornecido)
-    data_pib = {
-        'nome_uf': [
-            'Acre', 'Alagoas', 'Amapá', 'Amazonas', 'Bahia', 'Ceará', 'Distrito Federal', 
-            'Espírito Santo', 'Goiás', 'Maranhão', 'Mato Grosso', 'Mato Grosso do Sul', 
-            'Minas Gerais', 'Paraná', 'Paraíba', 'Pará', 'Pernambuco', 'Piauí', 
-            'Rio Grande do Norte', 'Rio Grande do Sul', 'Rio de Janeiro', 'Rondônia', 
-            'Roraima', 'Santa Catarina', 'Sergipe', 'São Paulo', 'Tocantins'
-        ],
-        'pib_2021': [
-            21374440, 76265620, 20099851, 131531038, 352617852, 194884802, 286943782,
-            186336505, 269627874, 124980720, 233390203, 142203766, 857593214, 549973062,
-            77470331, 262904979, 220813522, 64028303, 80180733, 581283677, 949300770,
-            58170096, 18202579, 428570889, 51861397, 2719751231, 51780764
-        ]
-    }
-    df_pib = pd.DataFrame(data_pib)
+    # Carregar dados de PIB do arquivo CSV
+    # Leitura manual para lidar com o formato específico do arquivo
+    with open('20251201025428.csv', 'r', encoding='utf-8', errors='ignore') as f:
+        linhas = [l.strip() for l in f.readlines()]
+    
+    # linha[1] -> nomes das UFs, linha[2] -> valores
+    ufs = linhas[1].split(';')
+    valores = [int(v) for v in linhas[2].split(';')]
+    
+    df_pib = pd.DataFrame({
+        'nome_uf': ufs,
+        'pib_2021': valores
+    })
 
     # MERGE 1: IBC + Informações Geográficas
     # IMPORTANTE: Selecionamos apenas colunas necessárias de df_mun e EXCLUÍMOS 'sigla_uf'
@@ -59,26 +55,38 @@ def load_data():
 df = load_data()
 
 # --- SIDEBAR: FILTROS ---
-st.sidebar.header("🎛️ Filtros Globais")
+st.sidebar.header("Filtros Globais")
 selected_year = st.sidebar.selectbox("Selecione o Ano", sorted(df['ano'].unique(), reverse=True))
 df_filtered = df[df['ano'] == selected_year].copy() # .copy() para evitar warnings de SettingWithCopy
 
 st.sidebar.markdown("---")
-st.sidebar.info("📊 **Projeto de Estatística - CIn/UFPE**\n\nFerramenta de análise de conectividade e identificação de oportunidades de investimento.")
+
+st.sidebar.subheader("Coleta de Dados")
+st.sidebar.info("""
+**Origem:** Anatel e IBGE.
+
+**Período:** 2021 a 2024.
+
+**Metodologia:** Fusão de dados técnicos (densidade de antenas, fibra, 4G/5G) com dados econômicos (PIB Estadual).
+""")
+
+st.sidebar.markdown("---")
+
+st.sidebar.caption("**Projeto de Estatística - CIn/UFPE**\n\nFerramenta de análise de conectividade e identificação de oportunidades de investimento.")
 
 # --- ESTRUTURA DO DASHBOARD ---
-st.title("📡 Radar de Investimento Brisanet: Análise Estatística de Conectividade")
-st.markdown("Este dashboard utiliza métodos estatísticos para analisar a infraestrutura de telecomunicações no Brasil.")
+st.title("Análise Estatística de Conectividade no Brasil")
+st.markdown("Dashboard para análise da infraestrutura de telecomunicações e identificação de oportunidades de investimento.")
 
 # Definição das Abas
 tabs = st.tabs([ 
-    "📋 Caracterização",
-    "🗺️ Mapas de Calor", 
-    "📊 Estatística Descritiva", 
-    "🔍 Correlação & Concorrência", 
-    "💎 Radar de Oportunidades (Z-Score)",
-    "🧪 Teste de Hipóteses", 
-    "📈 Visão Econômica"
+    "Caracterização",
+    "Mapas de Calor", 
+    "Estatística Descritiva", 
+    "Correlação e Concorrência", 
+    "Análise de Outliers (Z-Score)",
+    "Teste de Hipóteses", 
+    "Visão Econômica"
 ])
 
 # --- ABA 1: CARACTERIZAÇÃO ---
@@ -86,14 +94,7 @@ with tabs[0]:
     st.header("Caracterização da Base de Dados")
     col1, col2 = st.columns(2)
     with col1:
-        st.subheader("📌 Coleta de Dados")
-        st.info("""
-        **Origem:** Agência Nacional de Telecomunicações (Anatel) e IBGE.
-        **Período:** 2021 a 2024.
-        **Metodologia:** Fusão de dados técnicos (densidade de antenas, fibra, 4G/5G) com dados econômicos (PIB Estadual).
-        """)
-    with col2:
-        st.subheader("📖 Dicionário de Variáveis")
+        st.subheader("Dicionário de Variáveis (Parte 1)")
         st.markdown("""
         * **ano (Quantitativa Discreta):** Ano de referência (2021-2024).
         * **sigla_uf (Qualitativa Nominal):** Sigla da Unidade Federativa.
@@ -102,6 +103,10 @@ with tabs[0]:
         * **cobertura_pop_4g5g (Quantitativa Contínua):** Percentual de moradores com cobertura móvel (4G/5G).
         * **fibra (Qualitativa Nominal):** Indicador de presença de Backhaul de Fibra (0 ou 100).
         * **densidade_smp (Quantitativa Contínua):** Acessos de telefonia móvel por habitante.
+        """)
+    with col2:
+        st.subheader("Dicionário de Variáveis (Parte 2)")
+        st.markdown("""
         * **hhi_smp (Quantitativa Contínua):** Índice de competitividade (HHI) da telefonia móvel.
         * **densidade_scm (Quantitativa Contínua):** Acessos de banda larga fixa por habitante.
         * **hhi_scm (Quantitativa Contínua):** Índice de competitividade (HHI) da banda larga fixa.
@@ -191,16 +196,16 @@ with tabs[2]:
 with tabs[3]:
     st.header("Análise de Correlação e Concorrência")
     st.markdown("""
-    Esta matriz investiga a relação linear entre as variáveis (Correlação de Pearson).
-    * **Objetivo:** Verificar se a concentração de mercado (**HHI**) impacta negativamente a qualidade (**IBC**).
-    * **Leitura:** **1.0** (Correlação Perfeita Positiva), **-1.0** (Correlação Perfeita Negativa).
+    Esta matriz investiga a relação linear entre as variáveis utilizando o coeficiente de Correlação de Pearson.
+    * **Objetivo:** Verificar se a concentração de mercado (HHI) impacta negativamente a qualidade (IBC).
+    * **Escala:** 1.0 indica correlação positiva perfeita; -1.0 indica correlação negativa perfeita.
     """)
 
     # Seleção de variáveis numéricas relevantes
     cols_corr = ['ibc', 'pib_2021', 'hhi_scm', 'densidade_scm', 'cobertura_pop_4g5g', 'fibra']
     # Renomeando para ficar bonito no gráfico
     labels_map = {
-        'ibc': 'IBC', 'pib_2021': 'PIB (UF)', 'hhi_scm': 'Concorrência (HHI)', 
+        'ibc': 'IBC', 'pib_2021': 'PIB (UF)', 'hhi_scm': 'Concentração (HHI)', 
         'densidade_scm': 'Densidade Banda Larga', 'cobertura_pop_4g5g': 'Cobertura 4G/5G', 'fibra': 'Fibra'
     }
     
@@ -215,14 +220,14 @@ with tabs[3]:
     )
     st.plotly_chart(fig_heatmap, use_container_width=True)
     
-    st.info("💡 **Insight:** Se 'Concorrência (HHI)' tiver correlação negativa com 'IBC', confirma-se que mercados mais concentrados (menos empresas) tendem a ter pior infraestrutura.")
+    st.info("**Observação:** Se 'Concentração (HHI)' apresentar correlação negativa com 'IBC', isso indica que mercados mais concentrados tendem a ter infraestrutura de menor qualidade.")
 
 # --- ABA 5: RADAR DE OPORTUNIDADES (Z-SCORE) ---
 with tabs[4]:
-    st.header("💎 Radar de Oportunidades (Z-Score)")
+    st.header("Análise de Outliers (Z-Score)")
     # 'r' adicionado para corrigir SyntaxWarning com escape sequence
     st.markdown(r"""
-    Utilizamos o **Z-Score** para normalizar os dados e encontrar municípios que desviam significativamente da média nacional.
+    O Z-Score é utilizado para normalizar os dados e identificar municípios que desviam significativamente da média nacional.
     * **Fórmula:** $Z = (X - \mu) / \sigma$
     """)
     
@@ -232,14 +237,14 @@ with tabs[4]:
     col_out1, col_out2 = st.columns(2)
     
     with col_out1:
-        st.subheader("🌟 Estrelas (Top Performance)")
-        st.markdown("Cidades com IBC muito acima da média ($Z > 2$). São benchmarks de qualidade.")
+        st.subheader("Municípios com Alta Conectividade")
+        st.markdown("Municípios com IBC acima da média ($Z > 2$), servindo como referência de qualidade.")
         top_performers = df_filtered[df_filtered['z_score_ibc'] > 2].sort_values(by='ibc', ascending=False)
         st.dataframe(top_performers[['nome', 'sigla_uf', 'ibc', 'z_score_ibc']].head(20), use_container_width=True)
         
     with col_out2:
-        st.subheader("🎯 Oportunidades de Investimento")
-        st.markdown("Cidades com IBC muito abaixo da média ($Z < -2$), indicando infraestrutura precária e potencial demanda reprimida.")
+        st.subheader("Municípios com Baixa Conectividade")
+        st.markdown("Municípios com IBC abaixo da média ($Z < -2$), indicando potencial demanda reprimida.")
         low_performers = df_filtered[df_filtered['z_score_ibc'] < -2].sort_values(by='ibc', ascending=True)
         st.dataframe(low_performers[['nome', 'sigla_uf', 'ibc', 'z_score_ibc']].head(20), use_container_width=True)
 
@@ -247,7 +252,7 @@ with tabs[4]:
 with tabs[5]:
     st.header("Teste de Hipóteses (Inferência Estatística)")
     st.markdown(r"""
-    Vamos verificar se existe diferença estatisticamente significativa na média de conectividade entre duas regiões.
+    Este teste verifica se existe diferença estatisticamente significativa na média de conectividade entre duas regiões.
     
     * **$H_0$ (Hipótese Nula):** As médias de IBC das duas regiões são iguais ($\mu_1 = \mu_2$).
     * **$H_1$ (Hipótese Alternativa):** As médias são diferentes ($\mu_1 \neq \mu_2$).
@@ -273,9 +278,9 @@ with tabs[5]:
         col_res3.metric("Valor-p (P-value)", f"{p_val:.4e}")
         
         if p_val < 0.05:
-            st.success(f"**Rejeitamos $H_0$**: Há evidência estatística de diferença entre {regiao_a} e {regiao_b}.")
+            st.success(f"**Rejeitamos $H_0$:** Há evidência estatística de diferença significativa entre {regiao_a} e {regiao_b}.")
         else:
-            st.error(f"**Falhamos em rejeitar $H_0$**: Médias estatisticamente iguais.")
+            st.error(f"**Não rejeitamos $H_0$:** Não há evidência estatística de diferença significativa entre as médias.")
 
 # --- ABA 7: VISÃO ECONÔMICA ---
 with tabs[6]:
@@ -290,9 +295,9 @@ with tabs[6]:
         y="ibc", 
         text="nome_uf",
         size="ibc",
-        title="Dispersão: Riqueza (PIB) vs Qualidade (IBC)",
+        title="Dispersão: PIB Estadual vs Índice de Conectividade",
         labels={'pib_2021': 'PIB Estadual (R$)', 'ibc': 'Média IBC'}
     )
     fig_scatter.update_traces(textposition='top center')
     st.plotly_chart(fig_scatter, use_container_width=True)
-    st.caption("**Interpretação:** Estados no canto superior direito combinam alta riqueza e alta conectividade.")
+    st.caption("**Interpretação:** Estados posicionados no quadrante superior direito apresentam alta riqueza econômica associada a alta conectividade.")
